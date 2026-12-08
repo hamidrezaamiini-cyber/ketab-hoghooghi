@@ -15,14 +15,15 @@ jobs:
 
       - name: Extract and Locate Project
         run: |
+          rm -rf extracted_project app gradle build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradlew
           unzip -o Masiha.zip -d extracted_project
-          PROJECT_DIR=$(find extracted_project -maxdepth 4 -name "settings.gradle*" -o -name "build.gradle*" | head -n 1 | xargs dirname 2>/dev/null || true)
+          PROJECT_DIR=$(find extracted_project -maxdepth 5 -name "settings.gradle*" -o -name "build.gradle*" | head -n 1 | xargs dirname 2>/dev/null || true)
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Contents of Masiha.zip:"
-            find extracted_project -maxdepth 3
+            echo "❌ هیچ فایل Gradle پیدا نشد! محتویات زیپ:"
+            find extracted_project -maxdepth 4
             exit 1
           fi
-          echo "Found project in: $PROJECT_DIR"
+          echo "✅ پروژه پیدا شد در: $PROJECT_DIR"
           cp -r "$PROJECT_DIR"/* .
           cp -r "$PROJECT_DIR"/.[!.]* . 2>/dev/null || true
 
@@ -33,25 +34,28 @@ jobs:
           distribution: 'temurin'
 
       - name: Install SDK and Build APK
+        env:
+          ANDROID_HOME: /home/runner/android-sdk
+          ANDROID_SDK_ROOT: /home/runner/android-sdk
         run: |
-          SDK_DIR="$HOME/android-sdk"
+          SDK_DIR="$ANDROID_HOME"
           mkdir -p "$SDK_DIR/cmdline-tools"
           curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
           unzip -q cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
           mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-          export ANDROID_HOME="$SDK_DIR"
           export PATH="$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools:$PATH"
           yes | sdkmanager --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          yes | sdkmanager --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
+          yes | sdkmanager --sdk_root="$SDK_DIR" "platforms;android-34" "platforms;android-35" "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
           fi
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: LegalLibrary-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/*.apk"
